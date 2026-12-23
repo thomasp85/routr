@@ -217,20 +217,22 @@ Route <- R6Class(
         fn_fmls(handler) <- c(fn_fmls(handler), "..." = missing_arg())
       }
       path <- private$canonical_path(path)
+      path <- sub("^/?", "/", path)
 
       private$assign_handler(method, path, handler)
 
       if (
         reject_missing_methods &&
           method != "all" &&
-          is.null(private$handlerMap[["all"]][[path]])
+          !private$has_handler("all", path)
       ) {
         self$add_handler("all", path, function(response, ...) {
           current_methods <- http_methods[vapply(
             http_methods,
             function(method) {
-              !is.null(private$routing[[method]]$paths()[[path]], logical(1))
-            }
+              private$has_handler(method, path)
+            },
+            logical(1)
           )]
           response$status <- 405L
           response$set_header(
@@ -399,6 +401,10 @@ Route <- R6Class(
       }
       private$routing[[method]]$add_path(sub("^/?", "/", path), handler)
       private$IS_EMPTY <- FALSE
+    },
+    has_handler = function(method, path) {
+      !is.null(private$routing[[method]]) &&
+        private$routing[[method]]$has_path(path)
     },
     match_url = function(url, method) {
       route <- private$routing[[method]]

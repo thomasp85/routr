@@ -150,3 +150,83 @@ test_that("keys are case sensitive", {
   req <- reqres::Request$new(rook)
   expect_snapshot(r$dispatch(req))
 })
+
+test_that("reject_missing_methods responds with 405 and preserves existing all handler", {
+  r <- Route$new()
+  r$add_handler(
+    "get",
+    "/test",
+    function(request, response, keys, ...) {
+      response$status <- 200L
+      FALSE
+    },
+    reject_missing_methods = TRUE
+  )
+
+  req_get <- reqres::Request$new(fiery::fake_request('www.example.com/test', 'get'))
+  expect_false(r$dispatch(req_get))
+  expect_equal(req_get$respond()$status, 200L)
+
+  req_post <- reqres::Request$new(fiery::fake_request('www.example.com/test', 'post'))
+  expect_false(r$dispatch(req_post))
+  res_post <- req_post$respond()
+  expect_equal(res_post$status, 405L)
+  expect_equal(res_post$get_header("Allow"), "GET")
+
+  r$add_handler(
+    "post",
+    "/test",
+    function(request, response, keys, ...) {
+      response$status <- 201L
+      FALSE
+    },
+    reject_missing_methods = TRUE
+  )
+
+  req_delete <- reqres::Request$new(fiery::fake_request('www.example.com/test', 'delete'))
+  expect_false(r$dispatch(req_delete))
+  res_delete <- req_delete$respond()
+  expect_equal(res_delete$status, 405L)
+  expect_equal(res_delete$get_header("Allow"), "GET, POST")
+
+  all_handler <- function(request, response, keys, ...) {
+    response$status <- 204L
+    FALSE
+  }
+  r2 <- Route$new()
+  r2$add_handler("all", "/existing", all_handler)
+  r2$add_handler(
+    "get",
+    "/existing",
+    function(request, response, keys, ...) {
+      response$status <- 200L
+      FALSE
+    },
+    reject_missing_methods = TRUE
+  )
+  expect_identical(r2$get_handler("all", "/existing"), all_handler)
+
+  req_existing_post <- reqres::Request$new(
+    fiery::fake_request('www.example.com/existing', 'post')
+  )
+  expect_false(r2$dispatch(req_existing_post))
+  expect_equal(req_existing_post$respond()$status, 204L)
+
+  r3 <- Route$new()
+  r3$add_handler(
+    "get",
+    "noslash",
+    function(request, response, keys, ...) {
+      response$status <- 200L
+      FALSE
+    },
+    reject_missing_methods = TRUE
+  )
+  req_noslash <- reqres::Request$new(
+    fiery::fake_request('www.example.com/noslash', 'post')
+  )
+  expect_false(r3$dispatch(req_noslash))
+  res_noslash <- req_noslash$respond()
+  expect_equal(res_noslash$status, 405L)
+  expect_equal(res_noslash$get_header("Allow"), "GET")
+})
